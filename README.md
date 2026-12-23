@@ -14,6 +14,7 @@ card are drawn copies. It does not replace a test on a phone or in a car.
 
 | File | What it does |
 |---|---|
+| `run-tests.bat` | menu for Windows: choose a test, it builds and runs it |
 | `main.cpp`, `drawing.hpp` | `lane-viewer`: drives prepared routes on the real map and shows the turn, lanes and next turn |
 | `route_dump.cpp` | `lane_route_dump`: finds random routes past roads with `turn:lanes` |
 | `lane_viewer.cmake` | adds both targets to an Organic Maps build without changing its sources |
@@ -22,7 +23,36 @@ card are drawn copies. It does not replace a test on a phone or in a car.
 | `routes-90.csv`, `routes-600.csv` | start and finish points in 6 regions |
 | `areas-5.csv` | areas with many translucent lines: 3 with ramps, a nature reserve, a military area |
 
-## Build
+## Quick start on Windows
+
+Install what a Windows build of Organic Maps needs: Visual Studio with C++, CMake, Ninja, Python and Qt 6. Set `QT_PATH` to
+the Qt folder, e.g. `C:\Qt\6.8.3\msvc2022_64`. Then double-click `run-tests.bat`, enter the folder of your checkout and choose:
+
+| Choice | Checkout | Maps |
+|---|---|---|
+| 1 Lanes | [14634](https://github.com/organicmaps/organicmaps/pull/14634) | no |
+| 2 Translucent lines | [14635](https://github.com/organicmaps/organicmaps/pull/14635) | no |
+| 3 Ramp penalty | [14636](https://github.com/organicmaps/organicmaps/pull/14636) | no |
+| 4 Second turn | [14637](https://github.com/organicmaps/organicmaps/pull/14637) | no |
+| 5 Real routes, 6 Route viewer | 14634, or all four merged | yes, see below |
+
+It builds from source into `build/release` of the checkout. It does not switch branches, and it downloads nothing.
+`run-tests.bat <checkout> 1` runs one test without the menu. `OM_BUILD` sets another build folder, `OM_MAPS` the folder with maps.
+
+## Unit tests on macOS and Linux
+
+In a checkout of the pull request:
+
+```
+cmake --preset debug -DBUILD_DEV_SANDBOX=OFF
+cmake --build --preset debug --target routing_tests drape_frontend_tests
+ctest --preset debug -R routing_tests
+ctest --preset drape-debug -R drape_frontend_tests
+```
+
+The last command needs OpenGL. See "Testing" in `docs/INSTALL.md` of Organic Maps for Linux without a display.
+
+## Build by hand
 
 1. Merge the four branches into one scratch checkout. The viewer needs `LaneInfo::isPreferred` from [14634](https://github.com/organicmaps/organicmaps/pull/14634).
 2. Configure with `-DCMAKE_PROJECT_omim_INCLUDE=<path>/lane_viewer.cmake`.
