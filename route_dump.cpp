@@ -125,20 +125,17 @@ UNIT_TEST(DumpLaneRoutes)
   out.precision(8);
   out << "[";
   bool first = true;
-
   std::vector<std::filesystem::path> maps;
   for (auto const & e : std::filesystem::directory_iterator(Env("LANE_MAPS", "maps")))
     if (e.path().extension() == ".mwm")
       maps.push_back(e.path());
   std::sort(maps.begin(), maps.end());
-
   for (auto const & path : maps)
   {
     std::vector<platform::LocalCountryFile> const files = {
         platform::LocalCountryFile::MakeTemporary(path.generic_string())};
     integration::VehicleRouterComponents components(files, VehicleType::Car);
     auto const & dataSource = components.GetFeaturesFetcher().GetDataSource();
-
     std::map<std::string, std::vector<m2::PointD>> tagged;
     feature::ForEachFeature(path.generic_string(), [&](FeatureType & f, uint32_t)
     {
@@ -156,7 +153,6 @@ UNIT_TEST(DumpLaneRoutes)
       f.ParseGeometry(FeatureType::BEST_GEOMETRY);
       tagged[group].push_back(f.GetPoint(f.GetPointsCount() / 2));
     });
-
     std::set<std::pair<int, int>> usedTurns;
     for (auto & [group, points] : tagged)
     {
@@ -180,7 +176,6 @@ UNIT_TEST(DumpLaneRoutes)
         auto const [route, code] = integration::CalculateRoute(components, start, {0, 0}, finish);
         if (code != RouterResultCode::NoError || !route || route->GetTotalDistanceMeters() > 8000)
           continue;
-
         auto const & segments = route->GetRouteSegments();
         std::ostringstream turns;
         turns.precision(8);
@@ -212,7 +207,6 @@ UNIT_TEST(DumpLaneRoutes)
         }
         if (!hasNew)
           continue;
-
         out << (first ? "" : ",\n") << "{\"map\":" << Quote(path.stem().string()) << ",\"g\":" << Quote(group)
             << ",\"p\":[";
         first = false;
@@ -226,7 +220,6 @@ UNIT_TEST(DumpLaneRoutes)
           WritePoint(out, poly[i]);
         }
         out << "],\"turns\":[" << turns.str() << "],\"roads\":[";
-
         // Roads around the route to draw the map.
         std::set<uint32_t> seen;
         bool firstRoad = true;

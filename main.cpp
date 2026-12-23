@@ -81,7 +81,6 @@ public:
     m_map->setGeometry(10, 10, 393, 760);
     m_panels = new PhonePanels(phone);
     m_panels->setGeometry(10, 10, 393, 760);
-
     auto * prev = new QPushButton("Previous route");
     auto * next = new QPushButton("Next route");
     next->setObjectName("primary");
@@ -131,7 +130,6 @@ public:
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->setShowGrid(false);
-
     auto const row = [](std::initializer_list<QWidget *> widgets)
     {
       auto * layout = new QHBoxLayout;
@@ -171,7 +169,6 @@ public:
     layout->setSpacing(24);
     layout->addWidget(phone, 0, Qt::AlignTop);
     layout->addLayout(right, 1);
-
     m_place->addItem("All places");
     m_road->addItem("All roads");
     for (auto const & r : m_allRoutes)
@@ -185,7 +182,6 @@ public:
     for (auto * w : findChildren<QWidget *>())
       if (w != m_place && w != m_road)
         w->setFocusPolicy(Qt::NoFocus);
-
     connect(prev, &QPushButton::clicked, this, [this] { OpenRoute(m_index - 1); });
     connect(next, &QPushButton::clicked, this, [this] { OpenRoute(m_index + 1); });
     connect(nextLanes, &QPushButton::clicked, this, [this] { NextLanes(); });
@@ -218,7 +214,6 @@ public:
     key(Qt::Key_Space, [this] { SetDriving(!m_timer.isActive()); });
     connect(&m_timer, &QTimer::timeout, this, [this] { Drive(); });
     m_timer.setInterval(200);
-
     m_framework.SetMyPositionModeListener([](location::EMyPositionMode, bool) {});
     m_framework.SetPlacePageListeners([] {}, {} /* onClose */, {} /* onUpdate */, {} /* onSwitchFullScreen */);
     auto & rm = m_framework.GetRoutingManager();
@@ -300,7 +295,6 @@ public:
         m_framework.Scale(n % 40 < 20 ? 1.00004 : 1 / 1.00004, false);
       if (n < 900)
         return;  // Wait until the map is loaded.
-
       auto const image = m_map->grabFramebuffer().convertToFormat(QImage::Format_Grayscale8);
       if (image == state->m_second)
       {
@@ -508,7 +502,6 @@ private:
                             .arg(m_routes.size())
                             .arg(m_length / 1000, 0, 'f', 1));
     FillTable();
-
     bool const keepZoom = !m_autoZoom->isChecked() && m_zoom > 0;
     rm.FollowRoute();
     if (keepZoom)
@@ -796,14 +789,12 @@ int main(int argc, char * argv[])
   args.addOption({QString("flash"), QString("Drag the map in circles, count flashing pixels and exit")});
   args.addOption({QString("check"), QString("Build all routes, print their lanes and exit")});
   args.process(app);
-
   // Keeps the data and settings of the viewer apart from an installed Organic Maps.
   auto & platform = GetPlatform();
   platform.SetResourceDir(args.value("resources").toStdString());
   platform.SetWritableDirForTests(args.value("user-data").toStdString());
   platform.SetSettingsDir(args.value("user-data").toStdString());
   lane_viewer::g_imagesDir = args.value("images");
-
   Q_INIT_RESOURCE(resources_common);
   app.setStyle("Fusion");
   app.setStyleSheet(R"(
@@ -826,18 +817,15 @@ int main(int argc, char * argv[])
     QHeaderView::section { background: #15181c; color: #aeb6c0; border: none; padding: 6px 3px; }
   )");
   qt::common::SetDefaultSurfaceFormat(QApplication::platformName());
-
   FrameworkParams params;
   params.m_enableDiffs = false;
   Framework framework(params);
   framework.SetupMeasurementSystem();
   framework.Save3dMode(true, true);
   framework.SaveAutoZoom(true);
-
   lane_viewer::Window window(framework, lane_viewer::ReadRoutes(args.value("routes")), !args.isSet("light"));
   window.resize(1180, 830);
   window.show();
-
   int checked = 0;
   std::function<void()> const check = [&]
   {

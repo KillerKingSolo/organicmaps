@@ -96,7 +96,6 @@ inline void DrawLanes(QPainter & p, LanesInfo const & lanes, QRectF const & rect
       std::erase(ways, recommended == LaneWay::ReverseRight ? LaneWay::ReverseLeft : LaneWay::ReverseRight);
     if (ways.empty() && recommended == LaneWay::None)
       ways.push_back(LaneWay::Through);
-
     auto const arrowColor = lane.isPreferred ? QColor(26, 26, 26) : color;
     QImage others(QSize(96, 96), QImage::Format_ARGB32_Premultiplied);
     others.fill(Qt::transparent);
@@ -244,7 +243,6 @@ protected:
     QColor const white = m_dark ? QColor(60, 64, 68) : QColor(255, 255, 255);
     QColor const black = m_dark ? QColor(255, 255, 255, 230) : QColor(0, 0, 0, 222);
     QColor const gray = m_dark ? QColor(255, 255, 255, 178) : QColor(0, 0, 0, 138);
-
     QPainter p(this);
     p.setRenderHints(QPainter::Antialiasing | QPainter::SmoothPixmapTransform | QPainter::TextAntialiasing);
     auto const font = [&p](int px, QFont::Weight weight)
@@ -254,7 +252,6 @@ protected:
       f.setWeight(weight);
       p.setFont(f);
     };
-
     double streetBottom = 0;
     auto const street = QString::fromStdString(m_info.m_nextStreetName);
     if (!street.isEmpty())
@@ -267,7 +264,6 @@ protected:
       p.setPen(black);
       p.drawText(QRectF(area.topLeft(), QSizeF(area.width(), streetBottom - 8)), Qt::TextWordWrap, street);
     }
-
     QRectF const turn(12, 8, 96, 117);
     p.setPen(Qt::NoPen);
     p.setBrush(blue);
@@ -289,7 +285,6 @@ protected:
     p.drawText(QPointF(x, 116), num);
     font(16, QFont::Bold);
     p.drawText(QPointF(x + numWidth, 116), unit);
-
     if (m_info.m_nextTurn != CarDirection::None)
     {
       p.setPen(Qt::NoPen);
@@ -297,7 +292,6 @@ protected:
       p.drawRoundedRect(QRectF(12, 129, 96, 32), 8, 8);
       p.drawImage(QRectF(48, 133, 24, 24), TurnImage(m_info.m_nextTurn, black));
     }
-
     // See LanesView.swift.
     if (!m_info.m_lanes.empty())
     {
@@ -308,7 +302,6 @@ protected:
       p.drawRoundedRect(strip, 8, 8);
       DrawLanes(p, m_info.m_lanes, strip.adjusted(8, 4, -8, -4), white);
     }
-
     QRectF const bottom(0, height() - 72, width(), 72);
     p.fillRect(bottom, white);
     auto const column = [&](int i, QString const & value, QString const & legend)
