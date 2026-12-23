@@ -1,5 +1,7 @@
 #import <XCTest/XCTest.h>
+#import <objc/runtime.h>
 
+#import "MWMLocationManager.h"
 #import "MWMNavigationDashboardEntity.h"
 #import "MWMRouteLane+Core.h"
 #import "MWMRouterType.h"
@@ -62,27 +64,45 @@ LanesInfo const kLanes = {{{LaneWay::Left, LaneWay::Through}, LaneWay::Through},
   XCTAssertEqual(pedestrian.lanes.count, 0u);
 }
 
+// Turn images are empty without a location.
+- (MWMNavigationDashboardEntity *)entityWithInfo:(routing::FollowingInfo const &)info
+{
+  CLLocation * location = [[CLLocation alloc] initWithLatitude:39.1901 longitude:-119.7536];
+  Method const method = class_getClassMethod(MWMLocationManager.class, @selector(lastLocation));
+  IMP const stub = imp_implementationWithBlock(^CLLocation *(id) { return location; });
+  IMP const original = method_setImplementation(method, stub);
+  MWMNavigationDashboardEntity * entity =
+      [[MWMNavigationDashboardEntity alloc] initWithFollowingInfo:info routePoints:@[] type:MWMRouterTypeVehicle];
+  method_setImplementation(method, original);
+  imp_removeBlock(stub);
+  return entity;
+}
+
 - (void)addScreenshot:(NSString *)name info:(routing::FollowingInfo const &)info isDark:(BOOL)isDark
 {
-  UIWindowScene * scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
-  XCTAssertTrue([scene isKindOfClass:UIWindowScene.class]);
-  UIWindow * window = [[UIWindow alloc] initWithWindowScene:scene];
-  window.frame = CGRectMake(0, 0, 402, 300);
-  window.overrideUserInterfaceStyle = isDark ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
-  window.rootViewController = [[UIViewController alloc] init];
-  UIView * root = window.rootViewController.view;
+  // Styles are applied only to views in the window of the app.
+  UIWindow * window = UIApplication.sharedApplication.delegate.window;
+  XCTAssertNotNil(window);
+  UIView * root = [[UIView alloc] initWithFrame:CGRectMake(0, 100, 402, 300)];
+  root.overrideUserInterfaceStyle = isDark ? UIUserInterfaceStyleDark : UIUserInterfaceStyleLight;
   root.backgroundColor = isDark ? [UIColor colorWithWhite:0.2 alpha:1] : [UIColor colorWithWhite:0.93 alpha:1];
-  window.hidden = NO;
+  root.clipsToBounds = YES;
+  [window addSubview:root];
   MWMNavigationInfoView * panel =
       [NSBundle.mainBundle loadNibNamed:@"MWMNavigationInfoView" owner:nil options:nil].firstObject;
   XCTAssertNotNil(panel);
   panel.ownerView = root;
   panel.state = 1;
   panel.availableArea = root.bounds;
-  [panel onNavigationInfoUpdated:[[MWMNavigationDashboardEntity alloc] initWithFollowingInfo:info
-                                                                                 routePoints:@[]
-                                                                                        type:MWMRouterTypeVehicle]];
+  MWMNavigationDashboardEntity * entity = [self entityWithInfo:info];
+  XCTAssertNotNil(entity.turnImage);
+  [panel onNavigationInfoUpdated:entity];
   [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:1]];
+  UIView * lanesView = [panel valueForKey:@"lanesView"];
+  XCTAssertFalse(lanesView.hidden);
+  XCTAssertEqual(entity.lanes.count, info.m_lanes.size());
+  XCTAssertGreaterThan(lanesView.bounds.size.width, 0);
+  XCTAssertTrue(CGRectContainsRect(root.bounds, [lanesView convertRect:lanesView.bounds toView:root]));
   UIImage * image = [[[UIGraphicsImageRenderer alloc] initWithSize:root.bounds.size]
       imageWithActions:^(UIGraphicsImageRendererContext * context) {
         [root drawViewHierarchyInRect:root.bounds afterScreenUpdates:YES];
@@ -91,7 +111,7 @@ LanesInfo const kLanes = {{{LaneWay::Left, LaneWay::Through}, LaneWay::Through},
   attachment.name = name;
   attachment.lifetime = XCTAttachmentLifetimeKeepAlways;
   [self addAttachment:attachment];
-  window.hidden = YES;
+  [root removeFromSuperview];
 }
 
 - (void)testScreenshots

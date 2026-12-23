@@ -18,13 +18,24 @@ concurrency:
 
 jobs:
   ios-tests:
+    name: ios-tests (${{ matrix.name }})
     runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: lanes
+          # The commit the lanes branch starts from, to see which tests fail without it.
+          - name: base
+            ref: 95d73cd5d4f304f8b18bb18c449aebff5111ca0b
     timeout-minutes: 150
     env:
       LANG: en_US.UTF-8
       LC_ALL: en_US.UTF-8
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ matrix.ref }}
       - uses: ./.github/actions/setup-xcode
 
       - name: Parallel submodules checkout
@@ -50,6 +61,7 @@ jobs:
             CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
 
       - name: Test lanes
+        if: matrix.name == 'lanes'
         run: |
           xcrun simctl bootstatus "$UDID" -b
           # The test run sometimes fails to start, see https://github.com/organicmaps/organicmaps/issues/9867
@@ -73,7 +85,7 @@ jobs:
             -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build-ios -resultBundlePath all.xcresult 2>&1 | tee all.log
 
       - name: Export screenshots
-        if: success() || failure()
+        if: (success() || failure()) && matrix.name == 'lanes'
         run: |
           xcrun xcresulttool export attachments --path lanes.xcresult --output-path screenshots
           ls -R screenshots
@@ -81,7 +93,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success() || failure()
         with:
-          name: ios-tests
+          name: ios-tests-${{ matrix.name }}
           path: |
             screenshots
             lanes.log
