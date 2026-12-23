@@ -1,0 +1,88 @@
+# Runs iOS unit tests in a simulator and saves screenshots. Only for this branch, not for a pull request.
+name: iOS Tests
+
+on:
+  push:
+    branches: [ios-tests]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash  # Fails if any command of a pipe fails.
+
+concurrency:
+  group: ios-tests
+  cancel-in-progress: true
+
+jobs:
+  ios-tests:
+    runs-on: xcode-27
+    timeout-minutes: 150
+    env:
+      LANG: en_US.UTF-8
+      LC_ALL: en_US.UTF-8
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/setup-xcode
+
+      - name: Parallel submodules checkout
+        run: git submodule update --depth 1 --init --recursive --jobs=$(($(sysctl -n hw.logicalcpu) * 20))
+
+      - name: Start a simulator
+        run: |
+          UDID=$(xcrun simctl list devices available --json | python3 -c '
+          import json, re, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          ios = {tuple(map(int, re.findall(r"\d+", k.split("iOS-")[1]))): v for k, v in runtimes.items() if "iOS-" in k and v}
+          phones = [d for d in ios[max(ios)] if d["name"].startswith("iPhone")]
+          phone = next((d for d in phones if d["name"].endswith("Pro")), phones[0])
+          print(phone["name"], max(ios), file=sys.stderr)
+          print(phone["udid"])')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+
+      - name: Build
+        run: |
+          xcodebuild build-for-testing -workspace xcode/omim.xcworkspace -scheme OMaps -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build-ios -quiet \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+
+      - name: Test lanes
+        run: |
+          xcrun simctl bootstatus "$UDID" -b
+          # The test run sometimes fails to start, see https://github.com/organicmaps/organicmaps/issues/9867
+          for i in 1 2 3; do
+            rm -rf lanes.xcresult
+            xcodebuild test-without-building -workspace xcode/omim.xcworkspace -scheme OMaps -configuration Debug \
+              -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build-ios -resultBundlePath lanes.xcresult \
+              -only-testing:OMapsTests/RouteLaneTests -only-testing:OMapsTests/LanesViewTests \
+              -only-testing:OMapsTests/CarPlayLaneMapperTests -only-testing:OMapsTests/CarPlayServiceTests \
+              -only-testing:OMapsTests/MWMNavigationDashboardEntityTests 2>&1 | tee lanes.log && exit 0
+            grep -q "never began executing\|Failed to launch\|Lost connection" lanes.log || exit 1
+            echo "::warning::The test run did not start, attempt $i"
+          done
+          exit 1
+
+      - name: Test everything
+        if: success() || failure()
+        continue-on-error: true
+        run: |
+          xcodebuild test-without-building -workspace xcode/omim.xcworkspace -scheme OMaps -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build-ios -resultBundlePath all.xcresult 2>&1 | tee all.log
+
+      - name: Export screenshots
+        if: success() || failure()
+        run: |
+          xcrun xcresulttool export attachments --path lanes.xcresult --output-path screenshots
+          ls -R screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: ios-tests
+          path: |
+            screenshots
+            lanes.log
+            all.log

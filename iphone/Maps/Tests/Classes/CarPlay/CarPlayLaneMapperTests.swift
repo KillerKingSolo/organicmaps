@@ -53,4 +53,22 @@ final class CarPlayLaneMapperTests: XCTestCase {
     let guidance = CarPlayLaneMapper.guidance(for: lanes, instructionVariants: [])
     XCTAssertEqual(guidance.lanes.map(\.status), [.notGood, .good, .preferred])
   }
+
+  func testScreenshot() throws {
+    let lanes = [RouteLane(directions: [.left], recommendedDirection: .left),
+                 RouteLane(directions: [.left], recommendedDirection: .left, isPreferred: true),
+                 RouteLane(directions: [.through], recommendedDirection: .none),
+                 RouteLane(directions: [.through, .right], recommendedDirection: .none)]
+    let symbol = try XCTUnwrap(CarPlayLaneMapper.maneuver(for: lanes)?.symbolImage)
+    let size = CGSize(width: symbol.size.width + 24, height: symbol.size.height + 24)
+    let image = UIGraphicsImageRenderer(size: size).image {
+      UIColor(red: 0.16, green: 0.5, blue: 0.25, alpha: 1).setFill()
+      $0.fill(CGRect(origin: .zero, size: size))
+      symbol.draw(at: CGPoint(x: 12, y: 12))
+    }
+    let attachment = XCTAttachment(image: image)
+    attachment.name = "carplay-lanes"
+    attachment.lifetime = .keepAlways
+    add(attachment)
+  }
 }
