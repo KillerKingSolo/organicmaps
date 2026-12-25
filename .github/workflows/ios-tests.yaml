@@ -25,17 +25,16 @@ jobs:
       matrix:
         include:
           - name: lanes
-          # The commit the lanes branch starts from, to see which tests fail without it.
-          - name: base
-            ref: 95d73cd5d4f304f8b18bb18c449aebff5111ca0b
-    timeout-minutes: 150
+          # Runs the whole suite with and without the lanes in turns on one Mac, to see which failures they cause.
+          - name: compare
+    timeout-minutes: 240
     env:
+      # The commit the lanes branch starts from.
+      BASE: 95d73cd5d4f304f8b18bb18c449aebff5111ca0b
       LANG: en_US.UTF-8
       LC_ALL: en_US.UTF-8
     steps:
       - uses: actions/checkout@v6
-        with:
-          ref: ${{ matrix.ref }}
       - uses: ./.github/actions/setup-xcode
 
       - name: Parallel submodules checkout
@@ -77,8 +76,36 @@ jobs:
           done
           exit 1
 
+      - name: Build the base commit
+        if: matrix.name == 'compare'
+        run: |
+          rm -rf build-ios/Build/Intermediates.noindex
+          git fetch --depth 1 origin "$BASE"
+          git checkout --force "$BASE"
+          git submodule update --depth 1 --init --recursive
+          xcodebuild build-for-testing -workspace xcode/omim.xcworkspace -scheme OMaps -configuration Debug \
+            -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath build-base -quiet \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
+          rm -rf build-base/Build/Intermediates.noindex
+
+      - name: Compare
+        if: matrix.name == 'compare'
+        run: |
+          xcrun simctl bootstatus "$UDID" -b
+          mkdir -p compare
+          n=0
+          for build in ios base base ios ios base; do
+            n=$((n + 1))
+            log="compare/$n-$build.log"
+            xcodebuild test-without-building -xctestrun build-$build/Build/Products/*.xctestrun \
+              -destination "platform=iOS Simulator,id=$UDID" -resultBundlePath "$n.xcresult" > "$log" 2>&1 || true
+            rm -rf "$n.xcresult"
+            echo "$n $build: $(grep -ac "Test Case .* passed" "$log" || true) passed" | tee -a compare/summary.txt
+            { grep -a "Test Case .* failed" "$log" || true; } | tee -a compare/summary.txt
+          done
+
       - name: Test everything
-        if: success() || failure()
+        if: (success() || failure()) && matrix.name == 'lanes'
         continue-on-error: true
         run: |
           xcodebuild test-without-building -workspace xcode/omim.xcworkspace -scheme OMaps -configuration Debug \
@@ -96,5 +123,6 @@ jobs:
           name: ios-tests-${{ matrix.name }}
           path: |
             screenshots
+            compare
             lanes.log
             all.log
