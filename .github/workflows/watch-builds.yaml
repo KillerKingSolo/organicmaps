@@ -21,7 +21,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      RUNS: 51847107411 51887667763 51887670986 51887673977
+      RUNS: 51887667763 51965616208
       WATCH_SECONDS: 20400
       PAUSE_SECONDS: 300
     steps:
