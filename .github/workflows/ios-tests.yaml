@@ -97,12 +97,16 @@ jobs:
           for build in ios base base ios ios base; do
             n=$((n + 1))
             log="compare/$n-$build.log"
+            # A fresh install: after several launches the app asks for a rating, which crashes the tests.
+            xcrun simctl uninstall "$UDID" app.organicmaps.debug || true
             xcodebuild test-without-building -xctestrun build-$build/Build/Products/*.xctestrun \
-              -destination "platform=iOS Simulator,id=$UDID" -resultBundlePath "$n.xcresult" > "$log" 2>&1 || true
+              -destination "platform=iOS Simulator,id=$UDID" -resultBundlePath "$n.xcresult" \
+              -collect-test-diagnostics never > "$log" 2>&1 || true
             rm -rf "$n.xcresult"
             echo "$n $build: $(grep -ac "Test Case .* passed" "$log" || true) passed" | tee -a compare/summary.txt
             { grep -a "Test Case .* failed" "$log" || true; } | tee -a compare/summary.txt
           done
+          ! grep -q ": 0 passed" compare/summary.txt
 
       - name: Test everything
         if: (success() || failure()) && matrix.name == 'lanes'
