@@ -1,0 +1,73 @@
+name: Watch builds
+# Restarts jobs in RUNS that never got a machine. To watch other runs, change RUNS and push.
+on:
+  push:
+    branches: [build-watcher]
+permissions:
+  actions: write
+concurrency:
+  group: watch-builds
+  cancel-in-progress: true
+jobs:
+  watch:
+    name: Watch (part ${{ matrix.part }} of 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    # A job can run for 6 hours, so the parts run one after another.
+    strategy:
+      max-parallel: 1
+      matrix:
+        part: [1, 2, 3, 4]
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUNS: 51847107411 51887667763 51887670986 51887673977 51452010044
+      WATCH_SECONDS: 20400
+      PAUSE_SECONDS: 300
+    steps:
+      - name: Watch
+        shell: bash
+        run: |
+          log() { echo "$(date -u +%FT%TZ) $*"; }
+          # Prints running, passed, norunner, failed or unknown.
+          state() {
+            gh api "repos/$GH_REPO/actions/runs/$1/jobs?filter=latest&per_page=100" --jq '
+              if (.jobs|length)==0 then "unknown"
+              elif any(.jobs[]; .status!="completed") then "running"
+              elif any(.jobs[]; .conclusion=="failure" or .conclusion=="timed_out" or (.conclusion=="cancelled" and (.runner_name//"")!="")) then "failed"
+              elif any(.jobs[]; .conclusion=="cancelled") then "norunner"
+              else "passed" end' || echo unknown
+          }
+          restart() {
+            local attempt
+            attempt=$(gh api "repos/$GH_REPO/actions/runs/$1" --jq .run_attempt) || return 0
+            # GitHub allows 50 restarts of a run.
+            if ! [ "$attempt" -lt 45 ]; then
+              log "$1: stopped at attempt $attempt"
+              last[$1]=failed
+            elif gh run rerun "$1" --failed; then
+              log "$1: restarted after attempt $attempt"
+            else
+              log "$1: restart did not work, will try again"
+            fi
+          }
+          declare -A last
+          while :; do
+            left=0
+            for run in $RUNS; do
+              case "${last[$run]}" in passed|failed) continue;; esac
+              now=$(state "$run")
+              [ "$now" = "${last[$run]}" ] || log "$run: $now"
+              last[$run]=$now
+              [ "$now" = norunner ] && restart "$run"
+              case "${last[$run]}" in passed|failed) ;; *) left=1;; esac
+            done
+            [ $left = 0 ] && break
+            if [ $SECONDS -ge $WATCH_SECONDS ]; then
+              log "Time is up, the next part continues"
+              exit 0
+            fi
+            sleep $PAUSE_SECONDS
+          done
+          for run in $RUNS; do log "$run: ${last[$run]}"; done
+          [[ " ${last[*]} " != *" failed "* ]]
